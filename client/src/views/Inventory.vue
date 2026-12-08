@@ -89,6 +89,7 @@ import { api } from '../api'
 import { useFilters } from '../composables/useFilters'
 import { useI18n } from '../composables/useI18n'
 import { formatCurrencyWithDecimals } from '../utils/currency'
+import { matchesSearch } from '../utils/search'
 import InventoryDetailModal from '../components/InventoryDetailModal.vue'
 
 export default {
@@ -136,9 +137,8 @@ export default {
 
       // Apply search filter if query exists
       if (searchQuery.value.trim()) {
-        const query = searchQuery.value.toLowerCase().trim()
         filtered = filtered.filter(item =>
-          item.name.toLowerCase().includes(query)
+          matchesSearch(searchQuery.value, [item.name, translateProductName(item.name)])
         )
       }
 
