@@ -218,11 +218,11 @@ export default {
     placeOrder: 'Place Order',
     placing: 'Placing order...',
     orderPlaced: 'Order {number} placed. Expected delivery: {date}',
-    orderFailed: 'Failed to place order',
+    orderFailed: 'Failed to place order: {message}',
     notFunded: 'Over budget',
     loadError: 'Failed to load restocking data: {message}',
     leadTime: 'Lead time: {days} days',
-    excludedNoCost: '{count} forecast items have no unit cost and are not listed',
+    excludedNoCost: 'Forecast items without a unit cost, not listed: {count}',
     table: {
       item: 'Item',
       sku: 'SKU',

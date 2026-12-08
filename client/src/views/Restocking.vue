@@ -223,7 +223,7 @@ export default {
           date: formatDate(order.expected_delivery)
         })
       } catch (err) {
-        submitError.value = t('restocking.orderFailed') + ': ' + (err.response?.data?.detail || err.message)
+        submitError.value = t('restocking.orderFailed', { message: err.response?.data?.detail || err.message })
       } finally {
         submitting.value = false
       }

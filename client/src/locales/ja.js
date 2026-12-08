@@ -218,11 +218,11 @@ export default {
     placeOrder: '発注する',
     placing: '発注中...',
     orderPlaced: '発注 {number} を送信しました。納品予定日: {date}',
-    orderFailed: '発注に失敗しました',
+    orderFailed: '発注に失敗しました: {message}',
     notFunded: '予算超過',
     loadError: '補充発注データの読み込みに失敗しました: {message}',
     leadTime: 'リードタイム: {days}日',
-    excludedNoCost: '単価が未設定の予測品目{count}件は表示されていません',
+    excludedNoCost: '単価が未設定のため表示されていない予測品目: {count}件',
     table: {
       item: '品目',
       sku: 'SKU',
