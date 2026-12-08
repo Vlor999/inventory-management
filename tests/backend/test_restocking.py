@@ -138,6 +138,33 @@ class TestRestockingOrderPricing:
         assert order["items"][0]["unit_cost"] == inventory_item["unit_cost"]
         assert order["items"][0]["name"] == "5V 10A Switching Power Supply"
 
+    def test_inventory_cost_and_forecast_name_win(self, client, restocking_payload, monkeypatch):
+        """Test a SKU in both sources takes the inventory cost and the forecast name."""
+        forecasts = [dict(f) for f in main.demand_forecasts]
+        psu = next(f for f in forecasts if f["item_sku"] == "PSU-501")
+        psu.update(item_name="Forecast PSU Name", unit_cost=999.0)
+        monkeypatch.setattr(main, "demand_forecasts", forecasts)
+        inventory_item = next(i for i in main.inventory_items if i["sku"] == "PSU-501")
+        restocking_payload["items"] = [{"sku": "PSU-501", "quantity": 1}]
+        order = client.post("/api/restocking/orders", json=restocking_payload).json()
+
+        assert order["items"][0]["unit_cost"] == inventory_item["unit_cost"]
+        assert order["items"][0]["name"] == "Forecast PSU Name"
+
+    def test_sku_with_non_positive_cost_rejected(self, client, restocking_payload, monkeypatch):
+        """Test a forecast-only SKU with a zero unit cost is refused with its own reason."""
+        monkeypatch.setattr(main, "demand_forecasts", main.demand_forecasts + [{
+            "id": "998", "item_sku": "ZERO-1", "item_name": "Zero Cost Part",
+            "current_demand": 1, "forecasted_demand": 2, "trend": "stable", "period": "Q1",
+            "unit_cost": 0,
+        }])
+        restocking_payload["items"] = [{"sku": "ZERO-1", "quantity": 1}]
+        response = client.post("/api/restocking/orders", json=restocking_payload)
+
+        assert response.status_code == 400
+        assert "ZERO-1" in response.json()["detail"]
+        assert "not positive" in response.json()["detail"]
+
     def test_inventory_only_sku_named_from_inventory(self, client, restocking_payload):
         """Test a SKU missing from the forecasts takes the inventory name and cost."""
         restocking_payload["items"] = [{"sku": "PCB-001", "quantity": 1}]

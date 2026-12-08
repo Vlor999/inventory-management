@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from typing import List, Optional
+from typing import List, NamedTuple, Optional
 from pydantic import BaseModel, Field
 from constants import RESTOCKING_ORDER_NUMBER_PREFIX, WAREHOUSE_LEAD_TIME_DAYS
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
@@ -48,7 +48,7 @@ def apply_filters(items: list, warehouse: Optional[str] = None, category: Option
 
     return filtered
 
-def filter_orders(warehouse: Optional[str], category: Optional[str],
+def filter_orders(*, warehouse: Optional[str], category: Optional[str],
                   status: Optional[str], month: Optional[str]) -> list:
     """Orders matching the warehouse, category, status and month/quarter filters"""
     return filter_by_month(apply_filters(orders, warehouse, category, status), month)
@@ -192,7 +192,7 @@ def get_orders(
     month: Optional[str] = None
 ):
     """Get all orders with optional filtering"""
-    return filter_orders(warehouse, category, status, month)
+    return filter_orders(warehouse=warehouse, category=category, status=status, month=month)
 
 @app.get("/api/orders/{order_id}", response_model=Order)
 def get_order(order_id: str):
@@ -232,7 +232,7 @@ def get_dashboard_summary(
     filtered_inventory = apply_filters(inventory_items, warehouse, category)
 
     # Filter orders
-    filtered_orders = filter_orders(warehouse, category, status, month)
+    filtered_orders = filter_orders(warehouse=warehouse, category=category, status=status, month=month)
 
     total_inventory_value = sum(item["quantity_on_hand"] * item["unit_cost"] for item in filtered_inventory)
     low_stock_items = len([item for item in filtered_inventory if item["quantity_on_hand"] <= item["reorder_point"]])
@@ -275,7 +275,7 @@ def get_quarterly_reports(
     month: Optional[str] = None
 ):
     """Get quarterly performance reports with the same optional filters as /api/orders"""
-    filtered_orders = filter_orders(warehouse, category, status, month)
+    filtered_orders = filter_orders(warehouse=warehouse, category=category, status=status, month=month)
 
     # Calculate quarterly statistics from orders
     quarters = {}
@@ -320,7 +320,7 @@ def get_monthly_trends(
     month: Optional[str] = None
 ):
     """Get month-over-month trends with the same optional filters as /api/orders"""
-    filtered_orders = filter_orders(warehouse, category, status, month)
+    filtered_orders = filter_orders(warehouse=warehouse, category=category, status=status, month=month)
 
     months = {}
 
@@ -355,17 +355,32 @@ def get_restocking_warehouses():
     """Destination warehouses of a restocking order with their delivery lead time"""
     return [{"name": name, "lead_time_days": days} for name, days in WAREHOUSE_LEAD_TIME_DAYS.items()]
 
-def price_restocking_item(sku: str) -> tuple:
-    """(name, unit_cost) of a SKU per ADR 0005: inventory cost wins, forecast name wins"""
+class RestockingPricingError(Exception):
+    """A restocking item the server cannot price; the message names the SKU and the cause."""
+
+class PricedItem(NamedTuple):
+    name: str
+    unit_cost: float
+
+def price_restocking_item(sku: str) -> PricedItem:
+    """Return the name and unit cost the server uses for a SKU, per ADR 0005.
+
+    The unit cost comes from inventory when the SKU is there, otherwise from the
+    demand forecast; the name comes from the forecast when there is one, otherwise
+    from inventory. Raises RestockingPricingError for an unknown SKU, a SKU with no
+    unit cost, or a SKU whose unit cost is not positive.
+    """
     inventory_item = next((i for i in inventory_items if i["sku"] == sku), None)
     forecast = next((f for f in demand_forecasts if f["item_sku"] == sku), None)
     if inventory_item is None and forecast is None:
-        raise HTTPException(status_code=400, detail=f"Unknown SKU: {sku}")
+        raise RestockingPricingError(f"Unknown SKU: {sku}")
     name = forecast["item_name"] if forecast else inventory_item["name"]
     unit_cost = inventory_item["unit_cost"] if inventory_item else forecast.get("unit_cost")
     if unit_cost is None:
-        raise HTTPException(status_code=400, detail=f"SKU {sku} has no unit cost")
-    return name, unit_cost
+        raise RestockingPricingError(f"SKU {sku} has no unit cost")
+    if unit_cost <= 0:
+        raise RestockingPricingError(f"SKU {sku} has a unit cost that is not positive")
+    return PricedItem(name, unit_cost)
 
 @app.get("/api/restocking/orders", response_model=List[RestockingOrder])
 def get_restocking_orders():
@@ -381,13 +396,16 @@ def create_restocking_order(request: CreateRestockingOrderRequest):
 
     items = []
     for item in request.items:
-        name, unit_cost = price_restocking_item(item.sku)
+        try:
+            priced = price_restocking_item(item.sku)
+        except RestockingPricingError as error:
+            raise HTTPException(status_code=400, detail=str(error))
         items.append({
             "sku": item.sku,
-            "name": name,
+            "name": priced.name,
             "quantity": item.quantity,
-            "unit_cost": unit_cost,
-            "line_total": round(item.quantity * unit_cost, 2),
+            "unit_cost": priced.unit_cost,
+            "line_total": round(item.quantity * priced.unit_cost, 2),
         })
     total_cost = round(sum(item["line_total"] for item in items), 2)
     if total_cost > request.budget:
