@@ -77,3 +77,6 @@ npm install && npm run dev
 
 ## Conventions
 - Always document non-obvious logic changes with comments
+
+## Dev workflow
+- Docs: decisions in `docs/adr/` (index in `docs/adr/README.md`), defects in `docs/bug-bounty.md`, vocabulary in `GLOSSARY.md`
