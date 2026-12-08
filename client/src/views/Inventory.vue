@@ -60,8 +60,8 @@
                 <td>{{ translateCategory(item.category) }}</td>
                 <td><strong>{{ item.quantity_on_hand }}</strong></td>
                 <td>{{ item.reorder_point }}</td>
-                <td>{{ currencySymbol }}{{ item.unit_cost.toFixed(2) }}</td>
-                <td><strong>{{ currencySymbol }}{{ (item.quantity_on_hand * item.unit_cost).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) }}</strong></td>
+                <td>{{ formatMoney(item.unit_cost, 2) }}</td>
+                <td><strong>{{ formatMoney(item.quantity_on_hand * item.unit_cost, 2) }}</strong></td>
                 <td>{{ translateWarehouse(item.location) }}</td>
                 <td>
                   <span :class="['badge', getStockStatusClass(item)]">
@@ -88,6 +88,8 @@ import { ref, onMounted, watch, computed } from 'vue'
 import { api } from '../api'
 import { useFilters } from '../composables/useFilters'
 import { useI18n } from '../composables/useI18n'
+import { formatCurrencyWithDecimals } from '../utils/currency'
+import { matchesSearch } from '../utils/search'
 import InventoryDetailModal from '../components/InventoryDetailModal.vue'
 
 export default {
@@ -98,9 +100,10 @@ export default {
   setup() {
     const { t, currentCurrency, translateProductName, translateWarehouse } = useI18n()
 
-    const currencySymbol = computed(() => {
-      return currentCurrency.value === 'JPY' ? '¥' : '$'
-    })
+    // Amounts are stored in USD and converted for display in the active currency
+    const formatMoney = (amount, decimals = 0) => {
+      return formatCurrencyWithDecimals(amount, currentCurrency.value, decimals)
+    }
 
     const loading = ref(true)
     const error = ref(null)
@@ -134,9 +137,8 @@ export default {
 
       // Apply search filter if query exists
       if (searchQuery.value.trim()) {
-        const query = searchQuery.value.toLowerCase().trim()
         filtered = filtered.filter(item =>
-          item.name.toLowerCase().includes(query)
+          matchesSearch(searchQuery.value, [item.name, translateProductName(item.name)])
         )
       }
 
@@ -216,7 +218,7 @@ export default {
       showItemModal,
       selectedItem,
       showItemDetail,
-      currencySymbol,
+      formatMoney,
       translateProductName,
       translateWarehouse
     }

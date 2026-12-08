@@ -1,7 +1,8 @@
-from datetime import datetime, timedelta
-from fastapi import FastAPI, HTTPException
+import uuid
+from datetime import date, datetime, timedelta
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
-from typing import List, NamedTuple, Optional
+from typing import List, Literal, NamedTuple, Optional
 from pydantic import BaseModel, Field
 from constants import RESTOCKING_ORDER_NUMBER_PREFIX, WAREHOUSE_LEAD_TIME_DAYS
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
@@ -52,6 +53,13 @@ def filter_orders(*, warehouse: Optional[str], category: Optional[str],
                   status: Optional[str], month: Optional[str]) -> list:
     """Orders matching the warehouse, category, status and month/quarter filters"""
     return filter_by_month(apply_filters(orders, warehouse, category, status), month)
+
+def find_or_404(records: list, *, field: str, value: str, not_found: str) -> dict:
+    """Return the first record whose `field` equals `value`, or raise a 404 with the `not_found` detail."""
+    record = next((r for r in records if r.get(field) == value), None)
+    if record is None:
+        raise HTTPException(status_code=404, detail=not_found)
+    return record
 
 # CORS middleware
 app.add_middleware(
@@ -123,11 +131,24 @@ class PurchaseOrder(BaseModel):
 
 class CreatePurchaseOrderRequest(BaseModel):
     backlog_item_id: str
-    supplier_name: str
-    quantity: int
-    unit_cost: float
-    expected_delivery_date: str
+    supplier_name: str = Field(min_length=1)
+    quantity: int = Field(gt=0)
+    unit_cost: float = Field(gt=0)
+    expected_delivery_date: date
     notes: Optional[str] = None
+
+# Field names are camelCase to match the task objects the client already uses (TasksModal, useAuth)
+class Task(BaseModel):
+    id: str
+    title: str
+    priority: Literal["high", "medium", "low"]
+    dueDate: date
+    status: Literal["pending", "completed"]
+
+class CreateTaskRequest(BaseModel):
+    title: str = Field(min_length=1)
+    priority: Literal["high", "medium", "low"] = "medium"
+    dueDate: date
 
 class RestockingOrderItemRequest(BaseModel):
     sku: str
@@ -163,6 +184,9 @@ class RestockingOrder(BaseModel):
 # Submitted restocking orders, kept in memory only (reset on server restart)
 restocking_orders: List[dict] = []
 
+# Tasks created from the UI, kept in memory only (reset on server restart)
+tasks: List[dict] = []
+
 # API endpoints
 @app.get("/")
 def root():
@@ -179,10 +203,7 @@ def get_inventory(
 @app.get("/api/inventory/{item_id}", response_model=InventoryItem)
 def get_inventory_item(item_id: str):
     """Get a specific inventory item"""
-    item = next((item for item in inventory_items if item["id"] == item_id), None)
-    if not item:
-        raise HTTPException(status_code=404, detail="Item not found")
-    return item
+    return find_or_404(inventory_items, field="id", value=item_id, not_found="Item not found")
 
 @app.get("/api/orders", response_model=List[Order])
 def get_orders(
@@ -197,10 +218,7 @@ def get_orders(
 @app.get("/api/orders/{order_id}", response_model=Order)
 def get_order(order_id: str):
     """Get a specific order"""
-    order = next((order for order in orders if order["id"] == order_id), None)
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    return order
+    return find_or_404(orders, field="id", value=order_id, not_found="Order not found")
 
 @app.get("/api/demand", response_model=List[DemandForecast])
 def get_demand_forecasts():
@@ -219,6 +237,60 @@ def get_backlog():
         item_dict["has_purchase_order"] = has_po
         result.append(item_dict)
     return result
+
+@app.post("/api/purchase-orders", response_model=PurchaseOrder, status_code=201)
+def create_purchase_order(request: CreatePurchaseOrderRequest):
+    """Create the purchase order of a backlog item (one per item, kept in memory)"""
+    if not any(item["id"] == request.backlog_item_id for item in backlog_items):
+        raise HTTPException(status_code=404, detail=f"Backlog item {request.backlog_item_id} not found")
+    if any(po["backlog_item_id"] == request.backlog_item_id for po in purchase_orders):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Backlog item {request.backlog_item_id} already has a purchase order",
+        )
+    purchase_order = {
+        **request.model_dump(mode="json"),
+        "id": str(len(purchase_orders) + 1),
+        "status": "Pending",
+        "created_date": date.today().isoformat(),
+    }
+    purchase_orders.append(purchase_order)
+    return purchase_order
+
+@app.get("/api/purchase-orders/{backlog_item_id}", response_model=PurchaseOrder)
+def get_purchase_order_by_backlog_item(backlog_item_id: str):
+    """Get the purchase order of a backlog item"""
+    return find_or_404(purchase_orders, field="backlog_item_id", value=backlog_item_id,
+                       not_found=f"Purchase order for backlog item {backlog_item_id} not found")
+
+@app.get("/api/tasks", response_model=List[Task])
+def get_tasks():
+    """Get tasks, most recent first"""
+    return list(reversed(tasks))
+
+@app.post("/api/tasks", response_model=Task, status_code=201)
+def create_task(request: CreateTaskRequest):
+    """Create a pending task"""
+    task = {**request.model_dump(), "id": uuid.uuid4().hex, "status": "pending"}
+    tasks.append(task)
+    return task
+
+def find_task(task_id: str) -> dict:
+    """Return the stored task with this id, or raise a 404"""
+    return find_or_404(tasks, field="id", value=task_id, not_found=f"Task {task_id} not found")
+
+@app.delete("/api/tasks/{task_id}", status_code=204)
+def delete_task(task_id: str):
+    """Delete a task"""
+    tasks.remove(find_task(task_id))
+    return Response(status_code=204)
+
+@app.patch("/api/tasks/{task_id}", response_model=Task)
+def toggle_task(task_id: str):
+    """Toggle a task between pending and completed"""
+    task = find_task(task_id)
+    task["status"] = "completed" if task["status"] == "pending" else "pending"
+    return task
 
 @app.get("/api/dashboard/summary")
 def get_dashboard_summary(

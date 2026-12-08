@@ -31,26 +31,35 @@ Also in the same commit: "(YTD)" dropped from labels that are not year-to-date, 
 |---|---|---|---|---|
 | BUG-13 | i18n | `client/src/views/Backlog.vue` | All strings hard-coded in English | `t()` with `backlog.*` keys; no route added ([ADR 0008](adr/0008-backlog-stays-a-dashboard-modal.md)) |
 
+## Fixed: Go Further (branch `fix/known-bugs`)
+
+| ID | Was | Where (before fix) | Defect | Fix |
+|---|---|---|---|---|
+| BUG-14 | AUD-01 | `views/Inventory.vue:63-64`, `views/Orders.vue:59,71` | Currency symbol plus raw USD value: Japanese shows ¥ with an unconverted amount | Format through `utils/currency` (`6ac9d1e`) |
+| BUG-15 | AUD-02 | `views/Inventory.vue:136-140` | Search matches only the English name while Japanese displays translated names | `utils/search.js` `matchesSearch` on both names, with tests (`9d65a19`) |
+| BUG-16 | KI-01 | `client/src/api.js:93-121`, `App.vue:92` | `/api/tasks` and `/api/purchase-orders` not served: 404 on every page load | In-memory endpoints with tests; shared `find_or_404` lookup (`e65ef68`) |
+| BUG-17 | KI-02 | `views/Dashboard.vue:289` | `PurchaseOrderModal` used but never defined | New `components/PurchaseOrderModal.vue`; Create/View switch reads `has_purchase_order` (`9becb57`) |
+
 ## Known issues, not fixed
 
 | ID | Where | Issue |
 |---|---|---|
-| KI-01 | `client/src/api.js:93-121`, `App.vue:92` (`loadTasks`) | `/api/tasks` and `/api/purchase-orders` do not exist: every page load logs a 404 |
-| KI-02 | `client/src/views/Dashboard.vue` | `PurchaseOrderModal` used but never registered (Vue "Failed to resolve component" warning) |
+| KI-01 | — | Fixed as BUG-16 |
+| KI-02 | — | Fixed as BUG-17 |
 | KI-03 | `server/main.py:210` (`/api/backlog`) | Backlog takes no filter, so the Dashboard "Inventory Shortages" list ignores the filter bar |
 | KI-04 | `server/main.py:41` (`apply_filters`) | Warehouse filter is case-sensitive, unlike category and status |
 | KI-05 | `server/main.py:31` (`filter_by_month`) | Month filter is a substring match on `order_date` |
 | KI-06 | `client/src/views/Spending.vue` | Fetches its data without the global filters |
 | KI-07 | `client/index.html` | No favicon (404 in the console) |
-| KI-08 | `server/main.py` (`restocking_orders`) | Restocking orders are lost on backend restart ([ADR 0004](adr/0004-restocking-orders-in-memory-priced-by-server.md)) |
+| KI-08 | `server/main.py` (`restocking_orders`) | Restocking orders, tasks and purchase orders created through the API are lost on backend restart ([ADR 0004](adr/0004-restocking-orders-in-memory-priced-by-server.md)) |
 | KI-09 | `server/main.py` (`create_restocking_order`) | Order refusal reasons (unknown SKU, no unit cost, unit cost not positive, over budget, unknown warehouse) come from the server in English; the Japanese page shows them after a translated prefix |
 
 ## Audit findings, not fixed (`vue-component-analysis` skill)
 
 | ID | Impact | Where | Finding |
 |---|---|---|---|
-| AUD-01 | High (bug) | `views/Inventory.vue:63-64`, `views/Orders.vue:59,71` | `currencySymbol` + raw USD value: Japanese shows ¥ with an unconverted amount |
-| AUD-02 | High (bug) | `views/Inventory.vue:136-140` | Search matches the English name while Japanese mode displays translated names |
+| AUD-01 | — | — | Fixed as BUG-14 |
+| AUD-02 | — | — | Fixed as BUG-15 |
 | AUD-03 | High | `views/Orders.vue:213-214` | `formatDate` calls `useI18n()` on every call, outside `setup` |
 | AUD-04 | High | `views/Inventory.vue:146-147` | Stock status recomputed inside the sort comparator and per row |
 | AUD-05 | Medium (bug) | `views/Inventory.vue:162`, `views/Orders.vue:172` | Error strings bypass `t()`; `error` never reset (the Orders submitted-orders error at line 185 is translated since PR #2 review) |

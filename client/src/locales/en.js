@@ -205,6 +205,23 @@ export default {
   },
 
   // Restocking
+  purchaseOrder: {
+    createTitle: 'Create Purchase Order',
+    viewTitle: 'Purchase Order',
+    shortage: '{count} units short',
+    supplier: 'Supplier',
+    quantity: 'Quantity',
+    unitCost: 'Unit Cost (USD)',
+    expectedDelivery: 'Expected Delivery',
+    notes: 'Notes',
+    status: 'Status',
+    total: 'Total',
+    createdDate: 'Created',
+    submit: 'Create PO',
+    invalidForm: 'Fill in supplier, a positive quantity and unit cost, and a delivery date.',
+    createError: 'Could not create the purchase order.',
+    loadError: 'Could not load the purchase order.'
+  },
   restocking: {
     title: 'Restocking',
     description: 'Plan restocking orders within a budget, prioritised by forecast shortfall',
