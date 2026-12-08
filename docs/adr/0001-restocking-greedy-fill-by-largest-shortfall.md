@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
-- Commit: daa0e3a
+- Commits: daa0e3a, 1d24fe7
 
 The Restocking tab turns a budget into a recommended order. Candidates are demand-forecast items with a positive **shortfall** (forecasted demand minus current stock) and a known unit cost. They are sorted by shortfall in units, largest first, SKU as tie-break. Each item then receives as many units as the remaining budget buys, capped at its shortfall: an item that does not fit fully gets a partial quantity, and cheaper items further down still use the leftover budget. Rows that get nothing are greyed out and tagged "Over budget".
 
