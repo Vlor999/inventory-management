@@ -205,6 +205,23 @@ export default {
   },
 
   // Restocking
+  purchaseOrder: {
+    createTitle: '発注書の作成',
+    viewTitle: '発注書',
+    shortage: '{count}個不足',
+    supplier: '仕入先',
+    quantity: '数量',
+    unitCost: '単価（USD）',
+    expectedDelivery: '納品予定日',
+    notes: '備考',
+    status: 'ステータス',
+    total: '合計',
+    createdDate: '作成日',
+    submit: '発注書を作成',
+    invalidForm: '仕入先、正の数量と単価、納品予定日を入力してください。',
+    createError: '発注書を作成できませんでした。',
+    loadError: '発注書を読み込めませんでした。'
+  },
   restocking: {
     title: '補充発注',
     description: '予算内で補充発注を計画（予測不足数の多い順に優先）',
