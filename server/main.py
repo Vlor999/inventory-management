@@ -359,19 +359,22 @@ class RestockingPricingError(Exception):
     """A restocking item the server cannot price; the message names the SKU and the cause."""
 
 class PricedItem(NamedTuple):
+    """The name and unit cost the server sets on a restocking order line (ADR 0005 precedence)."""
     name: str
     unit_cost: float
 
-def price_restocking_item(sku: str) -> PricedItem:
+def price_restocking_item(sku: str, *, inventory: list, forecasts: list) -> PricedItem:
     """Return the name and unit cost the server uses for a SKU, per ADR 0005.
+
+    Receives the inventory records and the demand forecast records to look the SKU up in.
 
     The unit cost comes from inventory when the SKU is there, otherwise from the
     demand forecast; the name comes from the forecast when there is one, otherwise
     from inventory. Raises RestockingPricingError for an unknown SKU, a SKU with no
     unit cost, or a SKU whose unit cost is not positive.
     """
-    inventory_item = next((i for i in inventory_items if i["sku"] == sku), None)
-    forecast = next((f for f in demand_forecasts if f["item_sku"] == sku), None)
+    inventory_item = next((i for i in inventory if i["sku"] == sku), None)
+    forecast = next((f for f in forecasts if f["item_sku"] == sku), None)
     if inventory_item is None and forecast is None:
         raise RestockingPricingError(f"Unknown SKU: {sku}")
     name = forecast["item_name"] if forecast else inventory_item["name"]
@@ -397,7 +400,7 @@ def create_restocking_order(request: CreateRestockingOrderRequest):
     items = []
     for item in request.items:
         try:
-            priced = price_restocking_item(item.sku)
+            priced = price_restocking_item(item.sku, inventory=inventory_items, forecasts=demand_forecasts)
         except RestockingPricingError as error:
             raise HTTPException(status_code=400, detail=str(error))
         items.append({
