@@ -1,7 +1,9 @@
+from datetime import datetime, timedelta
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from constants import WAREHOUSE_LEAD_TIME_DAYS
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
 
 app = FastAPI(title="Factory Inventory Management System")
@@ -89,6 +91,8 @@ class DemandForecast(BaseModel):
     forecasted_demand: int
     trend: str
     period: str
+    current_stock: Optional[int] = None
+    unit_cost: Optional[float] = None
 
 class BacklogItem(BaseModel):
     id: str
@@ -119,6 +123,38 @@ class CreatePurchaseOrderRequest(BaseModel):
     unit_cost: float
     expected_delivery_date: str
     notes: Optional[str] = None
+
+class RestockingOrderItemRequest(BaseModel):
+    sku: str
+    name: str
+    quantity: int = Field(gt=0)
+    unit_cost: float = Field(ge=0)
+
+class CreateRestockingOrderRequest(BaseModel):
+    warehouse: str
+    budget: float = Field(ge=0)
+    items: List[RestockingOrderItemRequest] = Field(min_length=1)
+
+class RestockingOrderItem(BaseModel):
+    sku: str
+    name: str
+    quantity: int
+    unit_cost: float
+    line_total: float
+
+class RestockingOrder(BaseModel):
+    id: str
+    order_number: str
+    warehouse: str
+    budget: float
+    items: List[RestockingOrderItem]
+    total_cost: float
+    submitted_at: str
+    lead_time_days: int
+    expected_delivery: str
+
+# Submitted restocking orders, kept in memory only (reset on server restart)
+restocking_orders: List[dict] = []
 
 # API endpoints
 @app.get("/")
@@ -303,6 +339,45 @@ def get_monthly_trends():
     result = list(months.values())
     result.sort(key=lambda x: x['month'])
     return result
+
+@app.get("/api/restocking/orders", response_model=List[RestockingOrder])
+def get_restocking_orders():
+    """Get submitted restocking orders, most recent first"""
+    return list(reversed(restocking_orders))
+
+@app.post("/api/restocking/orders", response_model=RestockingOrder, status_code=201)
+def create_restocking_order(request: CreateRestockingOrderRequest):
+    """Submit a restocking order; totals and delivery date are computed server-side"""
+    lead_time_days = WAREHOUSE_LEAD_TIME_DAYS.get(request.warehouse)
+    if lead_time_days is None:
+        raise HTTPException(status_code=400, detail=f"Unknown warehouse: {request.warehouse}")
+
+    items = [
+        {**item.model_dump(), "line_total": round(item.quantity * item.unit_cost, 2)}
+        for item in request.items
+    ]
+    total_cost = round(sum(item["line_total"] for item in items), 2)
+    if total_cost > request.budget:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Order total {total_cost:.2f} exceeds budget {request.budget:.2f}",
+        )
+
+    submitted_at = datetime.now().replace(microsecond=0)
+    sequence = len(restocking_orders) + 1
+    order = {
+        "id": str(sequence),
+        "order_number": f"RST-{submitted_at.year}-{sequence:04d}",
+        "warehouse": request.warehouse,
+        "budget": request.budget,
+        "items": items,
+        "total_cost": total_cost,
+        "submitted_at": submitted_at.isoformat(),
+        "lead_time_days": lead_time_days,
+        "expected_delivery": (submitted_at + timedelta(days=lead_time_days)).isoformat(),
+    }
+    restocking_orders.append(order)
+    return order
 
 if __name__ == "__main__":
     import uvicorn

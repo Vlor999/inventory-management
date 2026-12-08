@@ -6,6 +6,7 @@ export default {
     orders: 'Orders',
     finance: 'Finance',
     demandForecast: 'Demand Forecast',
+    restocking: 'Restocking',
     companyName: 'Catalyst Components',
     subtitle: 'Inventory Management System'
   },
@@ -126,6 +127,19 @@ export default {
       status: 'Status',
       expectedDelivery: 'Expected Delivery',
       actualDelivery: 'Actual Delivery'
+    },
+    submitted: {
+      title: 'Submitted Restocking Orders',
+      empty: 'No restocking orders submitted yet',
+      orderNumber: 'Order Number',
+      warehouse: 'Destination',
+      items: 'Items',
+      totalCost: 'Total Cost',
+      submittedAt: 'Submitted',
+      leadTime: 'Lead Time',
+      leadTimeDays: '{days} days',
+      expectedDelivery: 'Expected Delivery'
+
     }
   },
 
@@ -185,6 +199,34 @@ export default {
       change: 'Change',
       trend: 'Trend',
       period: 'Period'
+    }
+  },
+
+  // Restocking
+  restocking: {
+    title: 'Restocking',
+    description: 'Plan restocking orders within a budget, prioritised by forecast shortfall',
+    budget: 'Available Budget',
+    warehouse: 'Destination Warehouse',
+    recommended: 'Recommended Restock',
+    noShortfall: 'Current stock covers the forecasted demand for every item',
+    orderTotal: 'Order Total',
+    remaining: 'Remaining Budget',
+    itemsFunded: 'Items Funded',
+    placeOrder: 'Place Order',
+    placing: 'Placing order...',
+    orderPlaced: 'Order {number} placed. Expected delivery: {date}',
+    orderFailed: 'Failed to place order',
+    notFunded: 'Over budget',
+    table: {
+      item: 'Item',
+      sku: 'SKU',
+      currentStock: 'Current Stock',
+      forecast: 'Forecast',
+      shortfall: 'Shortfall',
+      recommendedQty: 'Recommended Qty',
+      unitCost: 'Unit Cost',
+      lineTotal: 'Line Total'
     }
   },
 
