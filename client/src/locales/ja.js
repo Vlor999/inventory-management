@@ -6,6 +6,8 @@ export default {
     orders: '注文',
     finance: '財務',
     demandForecast: '需要予測',
+    restocking: '補充発注',
+    reports: 'レポート',
     companyName: '触媒コンポーネンツ',
     subtitle: '在庫管理システム'
   },
@@ -126,6 +128,20 @@ export default {
       status: 'ステータス',
       expectedDelivery: '予定配達日',
       actualDelivery: '実際の配達日'
+    },
+    submitted: {
+      title: '送信済み補充発注',
+      empty: '送信済みの補充発注はまだありません',
+      orderNumber: '発注番号',
+      warehouse: '納品先',
+      items: '品目',
+      totalCost: '合計金額',
+      submittedAt: '送信日',
+      loadError: '補充発注の読み込みに失敗しました: {message}',
+      leadTime: 'リードタイム',
+      leadTimeDays: '{days}日',
+      expectedDelivery: '納品予定日'
+
     }
   },
 
@@ -185,6 +201,95 @@ export default {
       change: '変化',
       trend: 'トレンド',
       period: '期間'
+    }
+  },
+
+  // Restocking
+  restocking: {
+    title: '補充発注',
+    description: '予算内で補充発注を計画（予測不足数の多い順に優先）',
+    budget: '利用可能予算',
+    warehouse: '納品先倉庫',
+    recommended: '推奨補充',
+    noShortfall: 'すべての品目で現在の在庫が予測需要を満たしています',
+    orderTotal: '発注合計',
+    remaining: '残り予算',
+    itemsFunded: '対象品目数',
+    placeOrder: '発注する',
+    placing: '発注中...',
+    orderPlaced: '発注 {number} を送信しました。納品予定日: {date}',
+    orderFailed: '発注に失敗しました: {message}',
+    notFunded: '予算超過',
+    loadError: '補充発注データの読み込みに失敗しました: {message}',
+    leadTime: 'リードタイム: {days}日',
+    excludedNoCost: '単価が未設定のため表示されていない予測品目: {count}件',
+    table: {
+      item: '品目',
+      sku: 'SKU',
+      currentStock: '現在の在庫',
+      forecast: '予測',
+      shortfall: '不足数',
+      recommendedQty: '推奨数量',
+      unitCost: '単価',
+      lineTotal: '小計'
+    }
+  },
+
+  // Reports
+  reports: {
+    title: 'パフォーマンスレポート',
+    description: '四半期ごとの業績指標と月次トレンドを表示',
+    loadError: 'レポートの読み込みに失敗しました: {message}',
+    notAvailable: '該当なし',
+    quarterly: {
+      title: '四半期パフォーマンス',
+      quarter: '四半期',
+      totalOrders: '総注文数',
+      totalRevenue: '総売上',
+      avgOrderValue: '平均注文額',
+      fulfillmentRate: 'フルフィルメント率'
+    },
+    monthlyTrend: {
+      title: '月次売上推移'
+    },
+    monthOverMonth: {
+      title: '前月比分析',
+      month: '月',
+      orders: '注文数',
+      revenue: '売上',
+      change: '増減',
+      growthRate: '成長率'
+    },
+    summary: {
+      totalRevenue: '総売上',
+      avgMonthlyRevenue: '月平均売上',
+      totalOrders: '総注文数',
+      bestQuarter: '最高業績の四半期'
+    }
+  },
+
+  // Backlog
+  backlog: {
+    title: 'バックログ管理',
+    description: '在庫不足の追跡と解消',
+    loadError: 'バックログの読み込みに失敗しました: {message}',
+    highPriority: '優先度：高',
+    mediumPriority: '優先度：中',
+    lowPriority: '優先度：低',
+    totalItems: 'バックログ総数',
+    itemsTitle: 'バックログ項目',
+    empty: 'バックログはありません - すべての注文に対応可能です',
+    unitsShort: '{count}個不足',
+    daysDelayed: '{count}日',
+    table: {
+      orderId: '注文ID',
+      sku: 'SKU',
+      itemName: '品目名',
+      quantityNeeded: '必要数量',
+      quantityAvailable: '在庫数量',
+      shortage: '不足',
+      daysDelayed: '遅延日数',
+      priority: '優先度'
     }
   },
 

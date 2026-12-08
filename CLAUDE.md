@@ -74,3 +74,12 @@ npm install && npm run dev
 - Status: green/blue/yellow/red
 - Charts: Custom SVG, CSS Grid for layouts
 - No emojis in UI
+
+## Conventions
+- Always document non-obvious logic changes with comments
+
+## Dev workflow
+- Docs: decisions in `docs/adr/` (index in `docs/adr/README.md`), defects in `docs/bug-bounty.md`, vocabulary in `GLOSSARY.md`
+- Checks: `cd tests && uv run --project ../server pytest && cd ../client && npm test && npx vite build`
+- Quality gates: from `server/`, `uv run --script ${CLAUDE_PLUGIN_ROOT}/skills/ub-mode/scripts/quality.py --base origin/main --tests ../tests/`
+- Agent rules: sub-agents run on Opus; review agents are read-only (no file change, no commit, no GitHub post)
