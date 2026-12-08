@@ -48,6 +48,11 @@ def apply_filters(items: list, warehouse: Optional[str] = None, category: Option
 
     return filtered
 
+def filter_orders(warehouse: Optional[str], category: Optional[str],
+                  status: Optional[str], month: Optional[str]) -> list:
+    """Orders matching the warehouse, category, status and month/quarter filters"""
+    return filter_by_month(apply_filters(orders, warehouse, category, status), month)
+
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
@@ -185,9 +190,7 @@ def get_orders(
     month: Optional[str] = None
 ):
     """Get all orders with optional filtering"""
-    filtered_orders = apply_filters(orders, warehouse, category, status)
-    filtered_orders = filter_by_month(filtered_orders, month)
-    return filtered_orders
+    return filter_orders(warehouse, category, status, month)
 
 @app.get("/api/orders/{order_id}", response_model=Order)
 def get_order(order_id: str):
@@ -227,8 +230,7 @@ def get_dashboard_summary(
     filtered_inventory = apply_filters(inventory_items, warehouse, category)
 
     # Filter orders
-    filtered_orders = apply_filters(orders, warehouse, category, status)
-    filtered_orders = filter_by_month(filtered_orders, month)
+    filtered_orders = filter_orders(warehouse, category, status, month)
 
     total_inventory_value = sum(item["quantity_on_hand"] * item["unit_cost"] for item in filtered_inventory)
     low_stock_items = len([item for item in filtered_inventory if item["quantity_on_hand"] <= item["reorder_point"]])
@@ -271,24 +273,15 @@ def get_quarterly_reports(
     month: Optional[str] = None
 ):
     """Get quarterly performance reports with the same optional filters as /api/orders"""
-    filtered_orders = apply_filters(orders, warehouse, category, status)
-    filtered_orders = filter_by_month(filtered_orders, month)
+    filtered_orders = filter_orders(warehouse, category, status, month)
 
     # Calculate quarterly statistics from orders
     quarters = {}
 
     for order in filtered_orders:
         order_date = order.get('order_date', '')
-        # Determine quarter
-        if '2025-01' in order_date or '2025-02' in order_date or '2025-03' in order_date:
-            quarter = 'Q1-2025'
-        elif '2025-04' in order_date or '2025-05' in order_date or '2025-06' in order_date:
-            quarter = 'Q2-2025'
-        elif '2025-07' in order_date or '2025-08' in order_date or '2025-09' in order_date:
-            quarter = 'Q3-2025'
-        elif '2025-10' in order_date or '2025-11' in order_date or '2025-12' in order_date:
-            quarter = 'Q4-2025'
-        else:
+        quarter = next((q for q, months in QUARTER_MAP.items() if any(m in order_date for m in months)), None)
+        if quarter is None:
             continue
 
         if quarter not in quarters:
@@ -325,8 +318,7 @@ def get_monthly_trends(
     month: Optional[str] = None
 ):
     """Get month-over-month trends with the same optional filters as /api/orders"""
-    filtered_orders = apply_filters(orders, warehouse, category, status)
-    filtered_orders = filter_by_month(filtered_orders, month)
+    filtered_orders = filter_orders(warehouse, category, status, month)
 
     months = {}
 
@@ -336,20 +328,20 @@ def get_monthly_trends(
             continue
 
         # Extract month (format: YYYY-MM-DD)
-        month = order_date[:7]  # Gets YYYY-MM
+        order_month = order_date[:7]  # Gets YYYY-MM
 
-        if month not in months:
-            months[month] = {
-                'month': month,
+        if order_month not in months:
+            months[order_month] = {
+                'month': order_month,
                 'order_count': 0,
                 'revenue': 0,
                 'delivered_count': 0
             }
 
-        months[month]['order_count'] += 1
-        months[month]['revenue'] += order.get('total_value', 0)
+        months[order_month]['order_count'] += 1
+        months[order_month]['revenue'] += order.get('total_value', 0)
         if order.get('status') == 'Delivered':
-            months[month]['delivered_count'] += 1
+            months[order_month]['delivered_count'] += 1
 
     # Convert to list and sort
     result = list(months.values())
