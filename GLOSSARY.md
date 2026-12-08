@@ -57,9 +57,9 @@ _Avoid_: ETA, due date
 ## Filtering
 
 **Global filters**:
-The four header filters (Time Period, Warehouse, Category, Order Status) every page sends as query params through `client/src/api.js`.
+The four header filters (Time Period, Warehouse, Category, Order Status), sent as query params through `client/src/api.js`. Restocking, Spending (KI-06) and the backlog (KI-03) do not send them.
 _Avoid_: filter bar settings, query filters
 
 **Time Period**:
-The `month` query param: a `YYYY-MM` month, a quarter `Q1`-`Q4`, or `all`.
+The `month` query param. The filter bar sends a `YYYY-MM` month of 2025 or `all`; the server also accepts a quarter key `Q1-2025` to `Q4-2025` (`QUARTER_MAP` in `server/main.py`).
 _Avoid_: date range, month filter

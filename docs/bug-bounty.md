@@ -1,6 +1,6 @@
 # Bug register
 
-Every defect found during the workshop, numbered once and never renumbered. Line numbers point to the code **before** the fix (`git show <commit>^:<path>`).
+Every defect found during the workshop, numbered once and never renumbered. For BUG rows, line numbers point to the code **before** the fix (`git show <commit>^:<path>`); for KI and AUD rows, to the head of `new_features`.
 
 - **BUG-nn**: fixed.
 - **KI-nn**: known issue, seen but deliberately left out of scope.
@@ -35,7 +35,7 @@ Also in the same commit: "(YTD)" dropped from labels that are not year-to-date, 
 
 | ID | Where | Issue |
 |---|---|---|
-| KI-01 | `client/src/api.js:77-104`, `App.vue:35` | `/api/tasks` and `/api/purchase-orders` do not exist: every page load logs a 404 |
+| KI-01 | `client/src/api.js:93-121`, `App.vue:92` (`loadTasks`) | `/api/tasks` and `/api/purchase-orders` do not exist: every page load logs a 404 |
 | KI-02 | `client/src/views/Dashboard.vue` | `PurchaseOrderModal` used but never registered (Vue "Failed to resolve component" warning) |
 | KI-03 | `server/main.py:205` (`/api/backlog`) | Backlog takes no filter, so the Dashboard "Inventory Shortages" list ignores the filter bar |
 | KI-04 | `server/main.py:41` (`apply_filters`) | Warehouse filter is case-sensitive, unlike category and status |
@@ -52,7 +52,7 @@ Also in the same commit: "(YTD)" dropped from labels that are not year-to-date, 
 | AUD-02 | High (bug) | `views/Inventory.vue:136-140` | Search matches the English name while Japanese mode displays translated names |
 | AUD-03 | High | `views/Orders.vue:213-214` | `formatDate` calls `useI18n()` on every call, outside `setup` |
 | AUD-04 | High | `views/Inventory.vue:146-147` | Stock status recomputed inside the sort comparator and per row |
-| AUD-05 | Medium (bug) | `views/Inventory.vue:162`, `views/Orders.vue:172,185` | Error strings bypass `t()`; `error` never reset |
+| AUD-05 | Medium (bug) | `views/Inventory.vue:162`, `views/Orders.vue:172` | Error strings bypass `t()`; `error` never reset (the Orders submitted-orders error at line 185 is translated since PR #2 review) |
 | AUD-06 | Medium | `views/Orders.vue:57` | `v-for` keyed on `idx` |
 | AUD-07 | Medium | Inventory, Dashboard, Spending, Orders, Restocking | Duplicated helpers (`translateCategory` ×3, `currencySymbol` ×6, `formatDate` ×4) worth moving to `useI18n` / `utils` |
 | AUD-08 | Medium | `views/Orders.vue:14-26` | Status counts filter the full list 4 times per render |

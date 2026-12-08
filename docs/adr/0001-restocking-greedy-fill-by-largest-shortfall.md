@@ -14,5 +14,6 @@ The Restocking tab turns a budget into a recommended order. Candidates are deman
 
 ## Consequences
 
-- Stock for an item is summed across all warehouses (`client/src/views/Restocking.vue`, `candidates`), while the order targets one destination warehouse. The shortfall is a company-wide figure, not a per-warehouse one.
-- Items without a unit cost are left out silently.
+- The rule is a pure module, `client/src/utils/restocking.js`, tested in `restocking.test.js` (`npm test`).
+- Stock for an item is summed across all warehouses, while the order targets one destination warehouse. The shortfall is a company-wide figure, not a per-warehouse one.
+- Items without a unit cost are left out; the page shows how many under the table.
