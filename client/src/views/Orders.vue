@@ -182,7 +182,7 @@ export default {
         restockingError.value = null
         restockingOrders.value = await api.getRestockingOrders()
       } catch (err) {
-        restockingError.value = 'Failed to load restocking orders: ' + err.message
+        restockingError.value = t('orders.submitted.loadError', { message: err.message })
       }
     }
 

@@ -29,10 +29,13 @@
         <div class="control">
           <label class="control-label" for="destination-warehouse">{{ t('restocking.warehouse') }}</label>
           <select id="destination-warehouse" v-model="warehouse" class="warehouse-select">
-            <option v-for="wh in warehouseOptions" :key="wh.value" :value="wh.value">
-              {{ t(wh.labelKey) }}
+            <option v-for="wh in warehouseOptions" :key="wh.name" :value="wh.name">
+              {{ translateWarehouse(wh.name) }}
             </option>
           </select>
+          <div v-if="selectedWarehouse" class="lead-time">
+            {{ t('restocking.leadTime', { days: selectedWarehouse.lead_time_days }) }}
+          </div>
         </div>
       </div>
 
@@ -112,6 +115,9 @@
             </tfoot>
           </table>
         </div>
+        <div v-if="excludedCount > 0" class="excluded-note">
+          {{ t('restocking.excludedNoCost', { count: excludedCount }) }}
+        </div>
       </div>
     </div>
   </div>
@@ -122,84 +128,44 @@ import { ref, computed, onMounted } from 'vue'
 import { api } from '../api'
 import { useI18n } from '../composables/useI18n'
 import { formatCurrencyWithDecimals } from '../utils/currency'
-
-// Round a positive amount up to a "clean" slider bound: the next value of the form
-// 1, 2 or 5 times a power of ten (e.g. 18,523 -> 20,000; 3,400 -> 5,000).
-const niceCeil = (value) => {
-  if (value <= 0) return 0
-  const magnitude = Math.pow(10, Math.floor(Math.log10(value)))
-  const step = [1, 2, 5, 10].find(m => m * magnitude >= value)
-  return step * magnitude
-}
+import {
+  buildCandidates,
+  fullRestockCost as computeFullRestockCost,
+  budgetMax as computeBudgetMax,
+  budgetStep as computeBudgetStep,
+  defaultBudget,
+  fillBudget
+} from '../utils/restocking'
 
 export default {
   name: 'Restocking',
   setup() {
-    const { t, currentLocale, currentCurrency, translateProductName } = useI18n()
+    const { t, currentLocale, currentCurrency, translateProductName, translateWarehouse } = useI18n()
 
     const loading = ref(true)
     const error = ref(null)
     const forecasts = ref([])
     const inventory = ref([])
     const budget = ref(0)
-    const warehouse = ref('San Francisco')
+    const warehouseOptions = ref([])
+    const warehouse = ref('')
     const submitting = ref(false)
     const submitError = ref(null)
     const successMessage = ref('')
 
-    const warehouseOptions = [
-      { value: 'San Francisco', labelKey: 'warehouses.sanFrancisco' },
-      { value: 'London', labelKey: 'warehouses.london' },
-      { value: 'Tokyo', labelKey: 'warehouses.tokyo' }
-    ]
-
-    // Items with a positive shortfall (forecasted demand minus current stock).
-    // Stock and unit cost come from /api/inventory when the SKU exists there (stock summed
-    // across warehouses); otherwise from the stock/cost fields of the demand forecast itself.
-    const candidates = computed(() => {
-      return forecasts.value
-        .map(forecast => {
-          const matches = inventory.value.filter(item => item.sku === forecast.item_sku)
-          const stock = matches.length > 0
-            ? matches.reduce((sum, item) => sum + item.quantity_on_hand, 0)
-            : (forecast.current_stock ?? 0)
-          const unitCost = matches.length > 0 ? matches[0].unit_cost : forecast.unit_cost
-          return {
-            sku: forecast.item_sku,
-            name: forecast.item_name,
-            stock,
-            forecast: forecast.forecasted_demand,
-            shortfall: Math.max(0, forecast.forecasted_demand - stock),
-            unitCost
-          }
-        })
-        // Items without a known unit cost cannot be priced, so they are left out
-        .filter(item => item.shortfall > 0 && typeof item.unitCost === 'number' && item.unitCost > 0)
-        // Most urgent first: largest shortfall in units; SKU breaks ties deterministically
-        .sort((a, b) => b.shortfall - a.shortfall || a.sku.localeCompare(b.sku))
+    const selectedWarehouse = computed(() => {
+      return warehouseOptions.value.find(wh => wh.name === warehouse.value) || null
     })
 
-    // Cost of covering every shortfall in full: the top of the budget range
-    const fullRestockCost = computed(() => {
-      return candidates.value.reduce((sum, item) => sum + item.shortfall * item.unitCost, 0)
-    })
+    const candidateResult = computed(() => buildCandidates(forecasts.value, inventory.value))
+    const candidates = computed(() => candidateResult.value.candidates)
+    const excludedCount = computed(() => candidateResult.value.excludedCount)
 
-    const budgetMax = computed(() => niceCeil(fullRestockCost.value))
-    const budgetStep = computed(() => Math.max(1, budgetMax.value / 100))
+    const fullRestockCost = computed(() => computeFullRestockCost(candidates.value))
+    const budgetMax = computed(() => computeBudgetMax(fullRestockCost.value))
+    const budgetStep = computed(() => computeBudgetStep(budgetMax.value))
 
-    // Greedy fill in priority order: each item gets as many units as the remaining budget
-    // allows (up to its shortfall). An item that only partly fits gets a partial quantity,
-    // and cheaper items further down the list can still use leftover budget.
-    // Amounts are compared in integer cents to avoid floating-point drift.
-    const recommendations = computed(() => {
-      let remainingCents = Math.round(budget.value * 100)
-      return candidates.value.map(item => {
-        const unitCents = Math.round(item.unitCost * 100)
-        const quantity = Math.min(item.shortfall, Math.floor(remainingCents / unitCents))
-        remainingCents -= quantity * unitCents
-        return { ...item, quantity, lineTotal: (quantity * unitCents) / 100 }
-      })
-    })
+    const recommendations = computed(() => fillBudget(candidates.value, budget.value))
 
     const fundedLines = computed(() => recommendations.value.filter(line => line.quantity > 0))
 
@@ -222,17 +188,18 @@ export default {
       try {
         loading.value = true
         error.value = null
-        const [demandData, inventoryData] = await Promise.all([
+        const [demandData, inventoryData, warehouseData] = await Promise.all([
           api.getDemandForecasts(),
-          api.getInventory()
+          api.getInventory(),
+          api.getRestockingWarehouses()
         ])
         forecasts.value = demandData
         inventory.value = inventoryData
-        // Default budget: half of the full restock cost, snapped to the slider step,
-        // so the page opens on a real trade-off between items
-        budget.value = Math.round(fullRestockCost.value / 2 / budgetStep.value) * budgetStep.value
+        warehouseOptions.value = warehouseData
+        warehouse.value = warehouseData[0]?.name ?? ''
+        budget.value = defaultBudget(fullRestockCost.value, budgetStep.value)
       } catch (err) {
-        error.value = 'Failed to load restocking data: ' + err.message
+        error.value = t('restocking.loadError', { message: err.message })
       } finally {
         loading.value = false
       }
@@ -248,9 +215,7 @@ export default {
           budget: budget.value,
           items: fundedLines.value.map(line => ({
             sku: line.sku,
-            name: line.name,
-            quantity: line.quantity,
-            unit_cost: line.unitCost
+            quantity: line.quantity
           }))
         })
         successMessage.value = t('restocking.orderPlaced', {
@@ -275,7 +240,9 @@ export default {
       budgetStep,
       warehouse,
       warehouseOptions,
+      selectedWarehouse,
       recommendations,
+      excludedCount,
       fundedLines,
       orderTotal,
       submitting,
@@ -283,7 +250,8 @@ export default {
       successMessage,
       placeOrder,
       formatMoney,
-      translateProductName
+      translateProductName,
+      translateWarehouse
     }
   }
 }
@@ -336,6 +304,17 @@ export default {
   background: white;
   color: #0f172a;
   font-size: 0.875rem;
+}
+
+.lead-time {
+  font-size: 0.813rem;
+  color: #64748b;
+}
+
+.excluded-note {
+  margin-top: 0.75rem;
+  font-size: 0.813rem;
+  color: #64748b;
 }
 
 .place-order-btn {

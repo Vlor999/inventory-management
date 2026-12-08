@@ -137,6 +137,7 @@ export default {
       items: 'Items',
       totalCost: 'Total Cost',
       submittedAt: 'Submitted',
+      loadError: 'Failed to load restocking orders: {message}',
       leadTime: 'Lead Time',
       leadTimeDays: '{days} days',
       expectedDelivery: 'Expected Delivery'
@@ -219,6 +220,9 @@ export default {
     orderPlaced: 'Order {number} placed. Expected delivery: {date}',
     orderFailed: 'Failed to place order',
     notFunded: 'Over budget',
+    loadError: 'Failed to load restocking data: {message}',
+    leadTime: 'Lead time: {days} days',
+    excludedNoCost: '{count} forecast items have no unit cost and are not listed',
     table: {
       item: 'Item',
       sku: 'SKU',

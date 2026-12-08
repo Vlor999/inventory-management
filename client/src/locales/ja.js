@@ -137,6 +137,7 @@ export default {
       items: '品目',
       totalCost: '合計金額',
       submittedAt: '送信日',
+      loadError: '補充発注の読み込みに失敗しました: {message}',
       leadTime: 'リードタイム',
       leadTimeDays: '{days}日',
       expectedDelivery: '納品予定日'
@@ -219,6 +220,9 @@ export default {
     orderPlaced: '発注 {number} を送信しました。納品予定日: {date}',
     orderFailed: '発注に失敗しました',
     notFunded: '予算超過',
+    loadError: '補充発注データの読み込みに失敗しました: {message}',
+    leadTime: 'リードタイム: {days}日',
+    excludedNoCost: '単価が未設定の予測品目{count}件は表示されていません',
     table: {
       item: '品目',
       sku: 'SKU',
