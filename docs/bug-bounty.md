@@ -43,7 +43,7 @@ Also in the same commit: "(YTD)" dropped from labels that are not year-to-date, 
 | KI-06 | `client/src/views/Spending.vue` | Fetches its data without the global filters |
 | KI-07 | `client/index.html` | No favicon (404 in the console) |
 | KI-08 | `server/main.py` (`restocking_orders`) | Restocking orders are lost on backend restart ([ADR 0004](adr/0004-restocking-orders-in-memory-priced-by-server.md)) |
-| KI-09 | `server/main.py` (`create_restocking_order`) | Order refusal reasons (unknown SKU, no unit cost, over budget, unknown warehouse) come from the server in English; the Japanese page shows them after a translated prefix |
+| KI-09 | `server/main.py` (`create_restocking_order`) | Order refusal reasons (unknown SKU, no unit cost, unit cost not positive, over budget, unknown warehouse) come from the server in English; the Japanese page shows them after a translated prefix |
 
 ## Audit findings, not fixed (`vue-component-analysis` skill)
 
