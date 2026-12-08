@@ -3,7 +3,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
 from pydantic import BaseModel, Field
-from constants import WAREHOUSE_LEAD_TIME_DAYS
+from constants import RESTOCKING_ORDER_NUMBER_PREFIX, WAREHOUSE_LEAD_TIME_DAYS
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
 
 app = FastAPI(title="Factory Inventory Management System")
@@ -131,9 +131,7 @@ class CreatePurchaseOrderRequest(BaseModel):
 
 class RestockingOrderItemRequest(BaseModel):
     sku: str
-    name: str
     quantity: int = Field(gt=0)
-    unit_cost: float = Field(ge=0)
 
 class CreateRestockingOrderRequest(BaseModel):
     warehouse: str
@@ -146,6 +144,10 @@ class RestockingOrderItem(BaseModel):
     quantity: int
     unit_cost: float
     line_total: float
+
+class RestockingWarehouse(BaseModel):
+    name: str
+    lead_time_days: int
 
 class RestockingOrder(BaseModel):
     id: str
@@ -348,6 +350,23 @@ def get_monthly_trends(
     result.sort(key=lambda x: x['month'])
     return result
 
+@app.get("/api/restocking/warehouses", response_model=List[RestockingWarehouse])
+def get_restocking_warehouses():
+    """Destination warehouses of a restocking order with their delivery lead time"""
+    return [{"name": name, "lead_time_days": days} for name, days in WAREHOUSE_LEAD_TIME_DAYS.items()]
+
+def price_restocking_item(sku: str) -> tuple:
+    """(name, unit_cost) of a SKU per ADR 0005: inventory cost wins, forecast name wins"""
+    inventory_item = next((i for i in inventory_items if i["sku"] == sku), None)
+    forecast = next((f for f in demand_forecasts if f["item_sku"] == sku), None)
+    if inventory_item is None and forecast is None:
+        raise HTTPException(status_code=400, detail=f"Unknown SKU: {sku}")
+    name = forecast["item_name"] if forecast else inventory_item["name"]
+    unit_cost = inventory_item["unit_cost"] if inventory_item else forecast.get("unit_cost")
+    if unit_cost is None:
+        raise HTTPException(status_code=400, detail=f"SKU {sku} has no unit cost")
+    return name, unit_cost
+
 @app.get("/api/restocking/orders", response_model=List[RestockingOrder])
 def get_restocking_orders():
     """Get submitted restocking orders, most recent first"""
@@ -360,10 +379,16 @@ def create_restocking_order(request: CreateRestockingOrderRequest):
     if lead_time_days is None:
         raise HTTPException(status_code=400, detail=f"Unknown warehouse: {request.warehouse}")
 
-    items = [
-        {**item.model_dump(), "line_total": round(item.quantity * item.unit_cost, 2)}
-        for item in request.items
-    ]
+    items = []
+    for item in request.items:
+        name, unit_cost = price_restocking_item(item.sku)
+        items.append({
+            "sku": item.sku,
+            "name": name,
+            "quantity": item.quantity,
+            "unit_cost": unit_cost,
+            "line_total": round(item.quantity * unit_cost, 2),
+        })
     total_cost = round(sum(item["line_total"] for item in items), 2)
     if total_cost > request.budget:
         raise HTTPException(
@@ -375,7 +400,7 @@ def create_restocking_order(request: CreateRestockingOrderRequest):
     sequence = len(restocking_orders) + 1
     order = {
         "id": str(sequence),
-        "order_number": f"RST-{submitted_at.year}-{sequence:04d}",
+        "order_number": f"{RESTOCKING_ORDER_NUMBER_PREFIX}{submitted_at.year}-{sequence:04d}",
         "warehouse": request.warehouse,
         "budget": request.budget,
         "items": items,

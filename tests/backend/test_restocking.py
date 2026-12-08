@@ -21,8 +21,8 @@ def restocking_payload():
         "warehouse": "London",
         "budget": 5000,
         "items": [
-            {"sku": "CTL-330", "name": "Control Module", "quantity": 10, "unit_cost": 156.0},
-            {"sku": "GSK-203", "name": "High-Temperature Gasket", "quantity": 25, "unit_cost": 4.2},
+            {"sku": "CTL-330", "quantity": 10},
+            {"sku": "GSK-203", "quantity": 25},
         ],
     }
 
@@ -113,6 +113,77 @@ class TestRestockingOrdersEndpoints:
         restocking_payload["items"][0]["quantity"] = 0
         response = client.post("/api/restocking/orders", json=restocking_payload)
         assert response.status_code == 422
+
+
+class TestRestockingOrderPricing:
+    """Test that the server resolves item name and unit cost by SKU (ADR 0005)."""
+
+    def test_server_price_wins_over_client_values(self, client, restocking_payload):
+        """Test name and unit_cost sent by the client are ignored."""
+        restocking_payload["items"] = [
+            {"sku": "CTL-330", "name": "Fake", "quantity": 10, "unit_cost": 0.01},
+        ]
+        order = client.post("/api/restocking/orders", json=restocking_payload).json()
+
+        assert order["items"][0]["name"] == "Logic Controller Board"
+        assert order["items"][0]["unit_cost"] == 156.0
+        assert abs(order["total_cost"] - 1560.0) < 0.01
+
+    def test_inventory_sku_priced_from_inventory(self, client, restocking_payload):
+        """Test a SKU present in inventory takes the inventory unit cost."""
+        inventory_item = next(i for i in main.inventory_items if i["sku"] == "PSU-501")
+        restocking_payload["items"] = [{"sku": "PSU-501", "quantity": 2}]
+        order = client.post("/api/restocking/orders", json=restocking_payload).json()
+
+        assert order["items"][0]["unit_cost"] == inventory_item["unit_cost"]
+        assert order["items"][0]["name"] == "5V 10A Switching Power Supply"
+
+    def test_inventory_only_sku_named_from_inventory(self, client, restocking_payload):
+        """Test a SKU missing from the forecasts takes the inventory name and cost."""
+        restocking_payload["items"] = [{"sku": "PCB-001", "quantity": 1}]
+        order = client.post("/api/restocking/orders", json=restocking_payload).json()
+
+        assert order["items"][0]["name"] == "Single Layer PCB Assembly"
+        assert order["items"][0]["unit_cost"] == 24.99
+
+    def test_unknown_sku_rejected(self, client, restocking_payload):
+        """Test a SKU found neither in inventory nor in forecasts is refused."""
+        restocking_payload["items"] = [{"sku": "NOPE-999", "quantity": 1}]
+        response = client.post("/api/restocking/orders", json=restocking_payload)
+
+        assert response.status_code == 400
+        detail = response.json()["detail"]
+        assert "NOPE-999" in detail
+        assert "unknown sku" in detail.lower()
+        assert client.get("/api/restocking/orders").json() == []
+
+    def test_sku_without_unit_cost_rejected(self, client, restocking_payload, monkeypatch):
+        """Test a forecast-only SKU without a unit cost is refused."""
+        monkeypatch.setattr(main, "demand_forecasts", main.demand_forecasts + [{
+            "id": "999", "item_sku": "NOCOST-1", "item_name": "No Cost Part",
+            "current_demand": 1, "forecasted_demand": 2, "trend": "stable", "period": "Q1",
+        }])
+        restocking_payload["items"] = [{"sku": "NOCOST-1", "quantity": 1}]
+        response = client.post("/api/restocking/orders", json=restocking_payload)
+
+        assert response.status_code == 400
+        detail = response.json()["detail"]
+        assert "NOCOST-1" in detail
+        assert "no unit cost" in detail.lower()
+
+
+class TestRestockingWarehouses:
+    """Test the restocking destination warehouses endpoint."""
+
+    def test_get_restocking_warehouses(self, client):
+        """Test warehouses and lead times are listed in constant order."""
+        response = client.get("/api/restocking/warehouses")
+        assert response.status_code == 200
+        assert response.json() == [
+            {"name": "San Francisco", "lead_time_days": 3},
+            {"name": "London", "lead_time_days": 7},
+            {"name": "Tokyo", "lead_time_days": 10},
+        ]
 
 
 class TestDemandRestockingFields:

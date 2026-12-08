@@ -9,3 +9,6 @@ WAREHOUSE_LEAD_TIME_DAYS = {
     "London": 7,
     "Tokyo": 10,
 }
+
+# Prefix of a restocking order number, e.g. "RST-2026-0001".
+RESTOCKING_ORDER_NUMBER_PREFIX = "RST-"
